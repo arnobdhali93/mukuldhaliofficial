@@ -6110,31 +6110,46 @@ cFVV1111VVXXXXVVVddddVVV1111VVXXXXVVVddddVVV1111VVXXXXVVf+bEFx11VVXXXXVVVddddVVV
         });
 
         window.addEventListener('DOMContentLoaded', () => {
-            setDailyDate();
-            applySavedTheme();
-            loadChatHistory();
-            updateHeaderBadge();
-            setupDailyQuote();
-            loadAllData();
+            // Initialize independent features separately: one optional feature failing
+            // must never stop the rest of the website or leave the boot screen forever.
+            const safeInit = (name, fn) => {
+                try { fn(); }
+                catch (error) { console.error('[MK Dhali] ' + name + ' initialization failed:', error); }
+            };
 
-            // Start Auto Scheduler for News Update
-            scheduleNextNewsUpdate();
+            safeInit('date', setDailyDate);
+            safeInit('theme', applySavedTheme);
+            safeInit('chat history', loadChatHistory);
+            safeInit('header badge', updateHeaderBadge);
+            safeInit('daily quote', setupDailyQuote);
+            safeInit('data loading', loadAllData);
+            safeInit('news scheduler', scheduleNextNewsUpdate);
+            safeInit('greeting timer', () => setInterval(() => safeInit('greeting', setGreeting), 60000));
 
-            setInterval(setGreeting, 60000);
+            // Keep both date labels current, even if the page stays open across midnight.
+            safeInit('date refresh timer', () => setInterval(() => safeInit('date refresh', setDailyDate), 60000));
 
-            const hash = window.location.hash.replace('#', '');
-            let savedSection = '';
-            try { savedSection = sessionStorage.getItem('mdhoLastSection') || ''; } catch(e) {}
-            const routeParams = new URLSearchParams(window.location.search);
-            const hasQuizRoute = routeParams.has('q') || routeParams.has('p');
-            const hasQuestionBankRoute = routeParams.has('qbs');
-            const initialSection = hasQuestionBankRoute ? 'question-bank' : (hasQuizRoute ? 'quiz' : ((hash && document.getElementById(hash)) ? hash : (savedSection && document.getElementById(savedSection) ? savedSection : 'home')));
-            if (initialSection && document.getElementById(initialSection)) showSection(initialSection, null);
-            // Reveal only after the initial route is selected to avoid flashing the home/menu state.
-            requestAnimationFrame(() => document.documentElement.classList.remove('app-booting'));
+            try {
+                const hash = window.location.hash.replace('#', '');
+                let savedSection = '';
+                try { savedSection = sessionStorage.getItem('mdhoLastSection') || ''; } catch(e) {}
+                const routeParams = new URLSearchParams(window.location.search);
+                const hasQuizRoute = routeParams.has('q') || routeParams.has('p');
+                const hasQuestionBankRoute = routeParams.has('qbs');
+                const initialSection = hasQuestionBankRoute ? 'question-bank' : (hasQuizRoute ? 'quiz' : ((hash && document.getElementById(hash)) ? hash : (savedSection && document.getElementById(savedSection) ? savedSection : 'home')));
+                if (initialSection && document.getElementById(initialSection)) safeInit('initial section', () => showSection(initialSection, null));
+            } catch (error) {
+                console.error('[MK Dhali] Initial route selection failed:', error);
+            } finally {
+                // Always reveal the page, even if an optional startup feature has an error.
+                requestAnimationFrame(() => document.documentElement.classList.remove('app-booting'));
+                setTimeout(() => document.documentElement.classList.remove('app-booting'), 1500);
+            }
         });
     </script>
 <script>window.addEventListener("load",()=>document.documentElement.classList.remove("app-booting"),{once:true});
+        // Last-resort guard for slow or blocked third-party resources.
+        setTimeout(() => document.documentElement.classList.remove('app-booting'), 8000);
         // Google OAuth. Supabase Dashboard must have Google provider enabled and the
         // deployed site's callback URL added to the provider's redirect allow-list.
         window.signInWithGoogle = async function() {
