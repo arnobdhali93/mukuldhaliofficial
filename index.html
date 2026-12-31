@@ -1470,6 +1470,57 @@
     </div>
 
     <!-- Enhanced JS Logic -->
+    <script id="mkdh-runtime-diagnostics">
+    (() => {
+      const entries = [];
+      const add = (kind, detail) => {
+        const line = `[${kind}] ${String(detail || 'unknown').slice(0, 500)}`;
+        entries.push(line);
+        if (entries.length > 30) entries.shift();
+        const out = document.getElementById('mkdh-diagnostic-output');
+        if (out) out.textContent = entries.join('\\n');
+        console.warn('[MKDH diagnostic]', line);
+      };
+      window.__mkdhDiagnosticAdd = add;
+      window.addEventListener('error', e => {
+        const msg = e.message || (e.target && (e.target.src || e.target.href)) || 'Resource/script error';
+        add('ERROR', `${msg}${e.filename ? ` @ ${e.filename}:${e.lineno || 0}` : ''}`);
+      }, true);
+      window.addEventListener('unhandledrejection', e => {
+        const r = e.reason;
+        add('PROMISE', r && (r.stack || r.message) ? (r.stack || r.message) : String(r));
+      });
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const url = String(args[0] && args[0].url ? args[0].url : args[0]);
+        try {
+          const response = await originalFetch(...args);
+          if (/script\\.google\\.com|supabase\\.co|rss2json/i.test(url)) add('FETCH', `${response.status} ${response.type} ${url}`);
+          return response;
+        } catch (err) {
+          if (/script\\.google\\.com|supabase\\.co|rss2json/i.test(url)) add('FETCH FAILED', `${url} :: ${err && err.message ? err.message : err}`);
+          throw err;
+        }
+      };
+      document.addEventListener('DOMContentLoaded', () => {
+        add('STARTUP', 'DOMContentLoaded fired');
+        setTimeout(() => {
+          ['showSection','toggleSidebar','toggleChat','askGemini','loadAllData','login','register','startQuiz'].forEach(name => {
+            add('FUNCTION', `${name}: ${typeof window[name]}`);
+          });
+          add('NETWORK', `online=${navigator.onLine}; page=${location.href}`);
+        }, 1800);
+        const panel = document.createElement('details');
+        panel.open = true;
+        panel.id = 'mkdh-diagnostic-panel';
+        panel.style.cssText = 'position:fixed;z-index:2147483647;left:8px;right:8px;bottom:8px;max-height:42vh;overflow:auto;background:#111827;color:#fff;border:2px solid #f59e0b;border-radius:10px;padding:10px;font:12px/1.45 monospace;box-shadow:0 4px 24px #0008';
+        const summary = document.createElement('summary'); summary.textContent = 'Temporary site diagnostics — screenshot this panel'; summary.style.cssText='font-weight:bold;cursor:pointer;color:#fbbf24';
+        const pre = document.createElement('pre'); pre.id='mkdh-diagnostic-output'; pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0';
+        panel.append(summary,pre); document.body.appendChild(panel);
+        add('STARTUP', 'Diagnostic panel ready');
+      });
+    })();
+    </script>
     <script>
         const API_URL = "https://script.google.com/macros/s/AKfycbxwbVlJxSQKdXufRZkXaiPiTKXLPuUyJsTrjiCoabdotJFSX3tkpSH9dx_5KwHFd7J5/exec"; 
 
